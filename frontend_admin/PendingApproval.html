@@ -162,12 +162,10 @@
         });
 
         function getAdminLoginUrl() {
+            // Plain login page: the applicant types their own email and password. The request id
+            // is kept so the first sign-in can find the approved request.
             const loginUrl = new URL('Login.html', window.location.href);
-            loginUrl.searchParams.set('approved', '1');
             loginUrl.searchParams.set('req', reqId);
-            if (applicantEmail && applicantEmail.includes('@')) {
-                loginUrl.searchParams.set('email', applicantEmail);
-            }
             return loginUrl.href;
         }
 

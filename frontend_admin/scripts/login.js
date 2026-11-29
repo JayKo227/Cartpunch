@@ -17,21 +17,13 @@ const db = firebase.database();
 const MAIN_ADMIN_EMAIL = 'cartpunch.security@gmail.com';
 const errorDiv = document.getElementById('error-message');
 const errorText = document.getElementById('error-text');
-const approvalNotice = document.getElementById('approval-notice');
 const loginParams = new URLSearchParams(window.location.search);
-const approvedEmail = loginParams.get('email');
 const requestIdFromLink = loginParams.get('req');
 let signInRequested = false;
 
-if (approvedEmail && approvedEmail.includes('@')) {
-    document.getElementById('email').value = approvedEmail;
-}
 if (loginParams.get('session') === 'expired') {
     errorText.textContent = 'Your session ended after 48 hours. Please sign in again.';
     errorDiv.classList.remove('hidden');
-}
-if (loginParams.get('approved') === '1') {
-    approvalNotice.classList.remove('hidden');
 }
 
 function showLoginError(message) {
