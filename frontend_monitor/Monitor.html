@@ -370,7 +370,7 @@
             const qrContainerRef = useRef(null);
             // Long receipts are split into several QR codes: one dense code with 20+ items
             // cannot be read reliably by phone cameras.
-            const RECEIPT_ITEMS_PER_QR = 8;
+            const RECEIPT_ITEMS_PER_QR = 15;
             const [qrPage, setQrPage] = useState(0);
             const receiptIssuedAtRef = useRef('');
 
