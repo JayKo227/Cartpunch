@@ -59,7 +59,7 @@
         ".validate": "$cartId.matches(/^[A-Za-z0-9_-]{1,32}$/)",
         "status": {
           ".write": true,
-          ".validate": "newData.hasChildren(['battery', 'scanner', 'display', 'lastSeen'])",
+          ".validate": "newData.hasChildren(['scanner', 'display', 'lastSeen'])",
           "battery": {
             ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 100"
           },
@@ -224,6 +224,26 @@
         ".write": "auth != null && (auth.token.email === 'cartpunch.security@gmail.com' || (root.child('admins').child(auth.uid).child('role').val() === 'admin' && ((!data.exists() && newData.child('uploadedBy').val() === auth.uid && newData.child('status').val() === 'pending') || (data.child('uploadedBy').val() === auth.uid && data.child('status').val() === 'pending' && (newData.child('status').val() === 'complete' || newData.child('status').val() === 'failed') && newData.child('undone').val() !== true))))",
         ".validate": "newData.hasChildren(['uploadedAt', 'uploadedBy', 'mode', 'status'])"
       }
+    },
+    "deviceAccounts": {
+      ".read": "auth != null && auth.token.email === 'cartpunch.security@gmail.com'",
+      ".write": "auth != null && auth.token.email === 'cartpunch.security@gmail.com'"
+    },
+    "devices": {
+      ".read": "auth != null && (auth.token.email === 'cartpunch.security@gmail.com' || root.child('admins').child(auth.uid).child('role').val() === 'admin')",
+      "$deviceId": {
+        ".write": "auth != null && root.child('deviceAccounts').child(auth.uid).val() === $deviceId"
+      }
+    },
+    "sessions": {
+      ".read": "auth != null && (auth.token.email === 'cartpunch.security@gmail.com' || root.child('admins').child(auth.uid).child('role').val() === 'admin')",
+      "$deviceId": {
+        ".write": "auth != null && root.child('deviceAccounts').child(auth.uid).val() === $deviceId"
+      }
+    },
+    "productsMeta": {
+      ".read": "auth != null",
+      ".write": "auth != null && (auth.token.email === 'cartpunch.security@gmail.com' || root.child('admins').child(auth.uid).child('role').val() === 'admin')"
     }
   }
 }

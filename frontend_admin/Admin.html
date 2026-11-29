@@ -592,6 +592,16 @@
         const db = firebase.database();
 
         const MAIN_ADMIN_EMAIL = 'cartpunch.security@gmail.com';
+
+        // Carts keep a copy of the product list. Changing productsMeta/version tells
+        // them to download the new names and prices.
+        async function bumpProductsVersion() {
+            try {
+                await db.ref('productsMeta/version').set(firebase.database.ServerValue.TIMESTAMP);
+            } catch (error) {
+                console.error('Could not update the product version for carts:', error);
+            }
+        }
         let currentAdminProfile = {};
         let monitoringListenerAttached = false;
         let monitoringEvents = [];
@@ -1173,6 +1183,7 @@
                 updates[newBarcode] = productData;
                 await auth.currentUser.getIdToken(true);
                 await db.ref('products').update(updates);
+                await bumpProductsVersion();
 
                 const now = new Date();
                 const actionType = editingKey ? 'product_updated' : 'product_created';
@@ -1238,6 +1249,7 @@
                     { name: prod ? prod.name : '', barcode: prod ? prod.barcode : targetKey }
                 );
                 await db.ref(`products/${targetKey}`).remove();
+                await bumpProductsVersion();
                 const now = new Date();
                 addActivityLog(now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }), `Deleted product: ${label}`, 'rose');
                 const logResult = await writeMonitoringEvent(monitoringEvent);

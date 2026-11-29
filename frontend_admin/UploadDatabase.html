@@ -184,6 +184,16 @@
         const auth = firebase.auth();
         const db = firebase.database();
         const MAIN_ADMIN_EMAIL = 'cartpunch.security@gmail.com';
+
+        // Carts keep a copy of the product list. Changing productsMeta/version tells
+        // them to download the new names and prices.
+        async function bumpProductsVersion() {
+            try {
+                await db.ref('productsMeta/version').set(firebase.database.ServerValue.TIMESTAMP);
+            } catch (error) {
+                console.error('Could not update the product version for carts:', error);
+            }
+        }
         const HISTORY_LIMIT = 10;
         const BATCH_SIZE = 400;
 
@@ -545,12 +555,14 @@
                     setProgress(done, changes.length, `Uploaded ${done.toLocaleString()} of ${changes.length.toLocaleString()}`);
                 }
 
+                await bumpProductsVersion();
                 await historyRef.update({ status: 'complete', completedAt: Date.now() });
                 await writeMonitoring('product_upload', `Uploaded "${parsed.fileName}" (${mode === 'merge' ? 'add & update' : 'prices only'}): ${summary}.`);
                 showPageMessage(`Upload complete: ${summary}.`, false);
                 await buildPlan();
             } catch (error) {
                 console.error(error);
+                await bumpProductsVersion();
                 try { await historyRef.update({ status: 'failed', completedAt: Date.now() }); } catch (e) { console.error(e); }
                 showPageMessage('The upload stopped before finishing: ' + error.message + ' The Main Admin can undo the part that was saved.', true);
             } finally {
@@ -679,12 +691,14 @@
                     const done = Math.min(i + BATCH_SIZE, keys.length);
                     setProgress(done, keys.length, `Restored ${done.toLocaleString()} of ${keys.length.toLocaleString()}`);
                 }
+                await bumpProductsVersion();
                 await db.ref(`upload_history/${id}`).update({ undone: true, undoneAt: Date.now(), undoRestored: restored, undoSkipped: skipped });
                 await writeMonitoring('product_upload_undone', `Undid upload of "${entry.fileName}": ${restored} product(s) restored or removed${skipped ? `, ${skipped} edited later and kept` : ''}.`);
                 showPageMessage(`Undo complete: ${restored} product(s) restored or removed${skipped ? `. ${skipped} product(s) were edited after the upload and were kept.` : '.'}`, false);
                 if (parsed) await buildPlan();
             } catch (error) {
                 console.error(error);
+                await bumpProductsVersion();
                 showPageMessage('Undo stopped before finishing: ' + error.message + ' You can run Undo again.', true);
             } finally {
                 busy = false;
