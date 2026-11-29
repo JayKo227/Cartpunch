@@ -973,7 +973,7 @@
                     if (key === 'DEL') {
                         setBudgetInputStr(prev => prev.slice(0, -1));
                     } else if (key !== '') {
-                        if (budgetInputStr.length >= 8) return;
+                        if (budgetInputStr.length >= 6) return; // up to 6 digits (₱999,999)
                         setBudgetInputStr(prev => prev + key);
                     }
                 };
@@ -1132,7 +1132,8 @@
                     } else if (key === 'ENTER') {
                         setIsKeyboardVisible(false);
                     } else {
-                        setManualInputValue(prev => prev + key);
+                        // Barcodes are at most 15 digits; product names have no limit.
+                        setManualInputValue(prev => (manualInputType === 'barcode' && prev.length >= 15) ? prev : prev + key);
                     }
                 };
 
