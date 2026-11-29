@@ -255,6 +255,14 @@
         firebase.initializeApp(firebaseConfig);
         const auth = firebase.auth();
         const db = firebase.database();
+
+        // Use Firebase's clock, not the device clock: a phone or PC that runs a few
+        // seconds fast would otherwise have its sign-up request rejected by the rules.
+        let serverTimeOffset = 0;
+        db.ref('.info/serverTimeOffset').on('value', (snap) => { serverTimeOffset = snap.val() || 0; });
+        function serverNow() {
+            return Date.now() + serverTimeOffset;
+        }
         const MAIN_ADMIN_EMAIL = 'cartpunch.security@gmail.com';
 
         // Replace with your EmailJS Public Key, Service ID, Approval Template ID & Main Admin Email
@@ -335,7 +343,7 @@
                 step = 'saving your approval request';
                 const requestRef = db.ref('pending_admin_requests').push();
                 requestId = requestRef.key;
-                const now = Date.now();
+                const now = serverNow();
                 const expiresAt = now + (5 * 60 * 1000); // 5 minutes expiration
 
                 await requestRef.set({
@@ -345,7 +353,7 @@
                     department,
                     email: user.email,
                     status: 'pending',
-                    createdAt: now,
+                    createdAt: firebase.database.ServerValue.TIMESTAMP,
                     expiresAt
                 });
                 requestSaved = true;

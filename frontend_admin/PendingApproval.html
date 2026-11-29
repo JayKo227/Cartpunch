@@ -130,6 +130,14 @@
         const auth = firebase.auth();
         const db = firebase.database();
 
+        // Use Firebase's clock, not the device clock: a phone or PC that runs a few
+        // seconds fast would otherwise have its sign-up request rejected by the rules.
+        let serverTimeOffset = 0;
+        db.ref('.info/serverTimeOffset').on('value', (snap) => { serverTimeOffset = snap.val() || 0; });
+        function serverNow() {
+            return Date.now() + serverTimeOffset;
+        }
+
         const params = new URLSearchParams(window.location.search);
         const reqId = params.get('req');
         const applicantEmail = params.get('email');
@@ -261,11 +269,11 @@
                         btnText: 'Back to Sign Up',
                         btnHref: 'Signup.html'
                     });
-                } else if (data.status === 'expired' || Date.now() >= data.expiresAt) {
+                } else if (data.status === 'expired' || serverNow() >= data.expiresAt) {
                     showExpiredState();
                 } else if (data.status === 'pending' && !timerInterval) {
                     const tick = () => {
-                        const remaining = data.expiresAt - Date.now();
+                        const remaining = data.expiresAt - serverNow();
                         if (remaining <= 0) {
                             clearInterval(timerInterval);
                             timerInterval = null;
@@ -277,7 +285,7 @@
                         }
                     };
                     tick();
-                    if (data.expiresAt - Date.now() > 0) {
+                    if (data.expiresAt - serverNow() > 0) {
                         timerInterval = setInterval(tick, 1000);
                     }
                 }
@@ -302,14 +310,14 @@
                         request.email.toLowerCase() !== user.email.toLowerCase()) {
                         throw new Error('This pending request does not match your signed-in account.');
                     }
-                    if (Date.now() >= request.expiresAt) {
+                    if (serverNow() >= request.expiresAt) {
                         throw new Error('The five-minute request window expired. Submit a new request.');
                     }
 
                     const resendRef = db.ref(`pending_admin_resends/${reqId}/${user.uid}`);
                     const resendResult = await resendRef.transaction((current) => {
                         if (current === null) {
-                            return { requestedAt: Date.now() };
+                            return { requestedAt: serverNow() };
                         }
                         return;
                     });
@@ -321,7 +329,7 @@
                     const approveBaseUrl = new URL('ApproveAdmin.html', window.location.href).href;
                     const approveLink = `${approveBaseUrl}?req=${encodeURIComponent(reqId)}&action=approve`;
                     const rejectLink = `${approveBaseUrl}?req=${encodeURIComponent(reqId)}&action=reject`;
-                    const remainingSeconds = Math.max(0, Math.ceil((request.expiresAt - Date.now()) / 1000));
+                    const remainingSeconds = Math.max(0, Math.ceil((request.expiresAt - serverNow()) / 1000));
                     const remainingTime = `${String(Math.floor(remainingSeconds / 60)).padStart(2, '0')}:${String(remainingSeconds % 60).padStart(2, '0')}`;
 
                     await emailjs.send(EMAILJS_SERVICE_ID, EMAILJS_APPROVAL_TEMPLATE_ID, {
