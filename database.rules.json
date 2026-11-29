@@ -54,8 +54,47 @@
       ".write": true
     },
     "carts": {
-      ".read": true,
-      ".write": true
+      ".read": "auth != null && (auth.token.email === 'cartpunch.security@gmail.com' || root.child('admins').child(auth.uid).child('role').val() === 'admin')",
+      "$cartId": {
+        ".validate": "$cartId.matches(/^[A-Za-z0-9_-]{1,32}$/)",
+        "status": {
+          ".write": true,
+          ".validate": "newData.hasChildren(['battery', 'scanner', 'display', 'lastSeen'])",
+          "battery": {
+            ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 100"
+          },
+          "batteryVoltage": {
+            ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 10"
+          },
+          "wifiRssi": {
+            ".validate": "newData.isNumber() && newData.val() >= -150 && newData.val() <= 0"
+          },
+          "scanner": {
+            ".validate": "newData.val() === 'ok' || newData.val() === 'error'"
+          },
+          "display": {
+            ".validate": "newData.val() === 'ok' || newData.val() === 'error'"
+          },
+          "lastSeen": {
+            ".validate": "newData.isNumber() && newData.val() <= now + 60000"
+          },
+          "uptimeSec": {
+            ".validate": "newData.isNumber() && newData.val() >= 0"
+          },
+          "firmware": {
+            ".validate": "newData.isString() && newData.val().length <= 32"
+          },
+          "ip": {
+            ".validate": "newData.isString() && newData.val().length <= 45"
+          },
+          "$other": {
+            ".validate": false
+          }
+        },
+        "$other": {
+          ".validate": false
+        }
+      }
     },
     "admin_otp": {
       "$uid": {
