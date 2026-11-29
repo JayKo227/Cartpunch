@@ -547,10 +547,13 @@
                     qrCode.addData(receiptLines.join('\n'), 'Byte');
                     qrCode.make();
 
-                    const cellSize = Math.max(1, Math.round(240 / (qrCode.getModuleCount() + 8)));
+                    // Draw each QR dot as a whole block of pixels (at least 6 px) and let the browser
+                    // scale it up without blurring, so long receipts stay scannable.
+                    const cellSize = Math.max(6, Math.ceil(560 / (qrCode.getModuleCount() + 8)));
                     const qrImage = document.createElement('img');
                     qrImage.alt = 'QR code containing the plain-text CartPunch receipt';
-                    qrImage.className = 'block max-w-full h-auto';
+                    qrImage.className = 'block w-full h-full';
+                    qrImage.style.imageRendering = 'pixelated';
                     qrImage.src = qrCode.createDataURL(cellSize, 4);
                     container.replaceChildren(qrImage);
                     setQrError('');
@@ -1681,20 +1684,24 @@
 
             const renderReceiptQrPopup = () => (
                 <div className="absolute inset-0 bg-black/60 backdrop-blur-xs z-50 flex items-center justify-center p-5 animate-in fade-in duration-200">
-                    <div className="bg-white p-5 rounded-[2rem] w-full max-w-sm flex flex-col items-center text-center shadow-2xl border border-orange-200">
+                    <div className="bg-white p-4 rounded-[2rem] w-full max-w-xl flex flex-col items-center text-center shadow-2xl border border-orange-200">
                         <h2 className="text-xl font-black mb-1 text-gray-800">Scan Your Receipt</h2>
-                        <p className="text-gray-500 text-xs mb-4 leading-relaxed">
-                            The QR contains readable receipt text, not a website link.
+                        <p className="text-gray-500 text-xs mb-3 leading-relaxed">
+                            Scan with your phone camera to read your itemized receipt. No website will open.
                         </p>
-                        <div className="bg-white p-2 rounded-xl border border-gray-200">
-                            <div ref={qrContainerRef} className="w-[220px] h-[220px] flex items-center justify-center" />
+                        <div className="bg-white p-1 rounded-xl border border-gray-200">
+                            <div
+                                ref={qrContainerRef}
+                                className="flex items-center justify-center"
+                                style={{ width: 'min(86vw, calc(100vh - 230px), 560px)', height: 'min(86vw, calc(100vh - 230px), 560px)' }}
+                            />
                         </div>
                         {qrError && (
                             <p role="alert" className="text-red-600 text-xs font-semibold mt-3">
                                 {qrError}
                             </p>
                         )}
-                        <div className="space-y-2 w-full mt-5">
+                        <div className="grid grid-cols-2 gap-2 w-full mt-4">
                             <button
                                 onClick={() => setCheckoutAction('choice')}
                                 className="w-full py-3 bg-gray-100 text-gray-700 rounded-2xl font-bold text-sm hover:bg-gray-200 transition-all"
