@@ -368,10 +368,6 @@
             const [checkoutAction, setCheckoutAction] = useState(null);
             const [qrError, setQrError] = useState('');
             const qrContainerRef = useRef(null);
-            // Long receipts are split into several QR codes: one dense code with 20+ items
-            // cannot be read reliably by phone cameras.
-            const RECEIPT_ITEMS_PER_QR = 15;
-            const [qrPage, setQrPage] = useState(0);
             const receiptIssuedAtRef = useRef('');
 
             // Barcode hardware scanner buffer
@@ -480,49 +476,36 @@
 
                 container.innerHTML = '';
                 try {
-                    // Phone scanner apps show this text in a proportional font, so columns and tabs
-                    // never line up. Each item gets its own short block instead.
-                    const peso = (value) => `₱${value.toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+                    // One QR code for the whole cart. Each item is a single short line
+                    // ("2 x NAME = 26.50") so long receipts stay small enough for phone cameras;
+                    // tabs and columns are avoided because scanner apps use a proportional font.
+                    const money = (value) => value.toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
                     const plural = (count, word) => `${count} ${word}${count === 1 ? '' : 's'}`;
                     const totalUnits = cart.reduce((total, item) => total + item.qty, 0);
-                    const divider = '------------------------------';
+                    const divider = '--------------------';
                     if (!receiptIssuedAtRef.current) {
                         receiptIssuedAtRef.current = new Date().toLocaleString('en-PH', {
                             month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit'
                         });
                     }
-                    const pageCount = Math.max(1, Math.ceil(cart.length / RECEIPT_ITEMS_PER_QR));
-                    const page = Math.min(qrPage, pageCount - 1);
-                    const firstIndex = page * RECEIPT_ITEMS_PER_QR;
-                    const itemBlocks = cart.slice(firstIndex, firstIndex + RECEIPT_ITEMS_PER_QR).map((item, index) =>
-                        `${firstIndex + index + 1}. ${item.name.replace(/\s+/g, ' ').trim()}\n` +
-                        `   ${item.qty} x ${peso(item.price)} = ${peso(item.price * item.qty)}`
-                    );
-                    const isLastPage = page === pageCount - 1;
                     const receiptLines = [
-                        pageCount > 1 ? `CARTPUNCH RECEIPT (${page + 1} of ${pageCount})` : 'CARTPUNCH RECEIPT',
+                        'CARTPUNCH RECEIPT',
                         receiptIssuedAtRef.current,
+                        'Qty x Item = Amount (₱)',
                         divider,
-                        itemBlocks.join('\n\n'),
-                        divider
-                    ];
-                    if (!isLastPage) {
-                        receiptLines.push(`Continued on QR code ${page + 2} of ${pageCount}.`);
-                    }
-                    receiptLines.push(
+                        ...cart.map(item => `${item.qty} x ${item.name.replace(/\s+/g, ' ').trim()} = ${money(item.price * item.qty)}`),
+                        divider,
                         `Items: ${plural(cart.length, 'product')}, ${plural(totalUnits, 'piece')}`,
-                        `TOTAL: ${peso(cartTotal)}`
-                    );
-                    if (isLastPage && effectiveBudget > 0) {
+                        `TOTAL: ₱${money(cartTotal)}`
+                    ];
+                    if (effectiveBudget > 0) {
                         const remaining = effectiveBudget - cartTotal;
-                        receiptLines.push(`Budget: ${peso(effectiveBudget)}`);
+                        receiptLines.push(`Budget: ₱${money(effectiveBudget)}`);
                         receiptLines.push(remaining >= 0
-                            ? `Remaining: ${peso(remaining)}`
-                            : `Over budget by: ${peso(-remaining)}`);
+                            ? `Remaining: ₱${money(remaining)}`
+                            : `Over budget by: ₱${money(-remaining)}`);
                     }
-                    if (isLastPage) {
-                        receiptLines.push(divider, 'Thank you for shopping with CartPunch!');
-                    }
+                    receiptLines.push(divider, 'Thank you for shopping with CartPunch!');
 
                     qrLibrary.stringToBytes = qrLibrary.stringToBytesFuncs['UTF-8'];
                     const qrCode = qrLibrary(0, 'L');
@@ -547,12 +530,11 @@
                 return () => {
                     container.innerHTML = '';
                 };
-            }, [checkoutAction, cart, cartTotal, effectiveBudget, qrPage]);
+            }, [checkoutAction, cart, cartTotal, effectiveBudget]);
 
-            // Reset to the first QR page and a fresh receipt time whenever the receipt closes.
+            // Fresh receipt time each time the receipt is opened again.
             useEffect(() => {
                 if (checkoutAction !== 'qr') {
-                    setQrPage(0);
                     receiptIssuedAtRef.current = '';
                 }
             }, [checkoutAction]);
@@ -1552,7 +1534,6 @@
                 </div>
             );
 
-            const receiptPageCount = Math.max(1, Math.ceil(cart.length / RECEIPT_ITEMS_PER_QR));
             const renderReceiptQrPopup = () => (
                 <div className="absolute inset-0 bg-black/60 backdrop-blur-xs z-50 flex items-center justify-center p-5 animate-in fade-in duration-200">
                     <div className="bg-white p-4 rounded-[2rem] w-full max-w-xl flex flex-col items-center text-center shadow-2xl border border-orange-200">
@@ -1571,28 +1552,6 @@
                             <p role="alert" className="text-red-600 text-xs font-semibold mt-3">
                                 {qrError}
                             </p>
-                        )}
-                        {receiptPageCount > 1 && (
-                            <div className="w-full mt-3 flex items-center justify-between gap-2">
-                                <button
-                                    onClick={() => setQrPage(page => Math.max(0, page - 1))}
-                                    disabled={qrPage === 0}
-                                    className="px-4 py-2.5 rounded-xl font-bold text-sm bg-orange-50 text-orange-600 border border-orange-200 disabled:opacity-40"
-                                >
-                                    Previous
-                                </button>
-                                <p className="text-sm font-bold text-gray-700">
-                                    QR code {qrPage + 1} of {receiptPageCount}
-                                    <span className="block text-[11px] font-medium text-gray-500">Scan each one in order</span>
-                                </p>
-                                <button
-                                    onClick={() => setQrPage(page => Math.min(receiptPageCount - 1, page + 1))}
-                                    disabled={qrPage >= receiptPageCount - 1}
-                                    className="px-4 py-2.5 rounded-xl font-bold text-sm bg-orange-500 text-white disabled:opacity-40"
-                                >
-                                    Next
-                                </button>
-                            </div>
                         )}
                         <div className="grid grid-cols-2 gap-2 w-full mt-4">
                             <button
