@@ -1,1 +1,4 @@
 .firebase/
+
+# Activity log backups contain admin emails; keep them on this computer only
+backups/monitoring_*.json
