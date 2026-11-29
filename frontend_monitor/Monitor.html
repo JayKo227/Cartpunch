@@ -303,15 +303,24 @@
             </IconWrapper>
         );
 
-        // Sideways Battery Icon
-        const SidewaysBattery = () => (
-            <div className="flex items-center" title="Battery Status">
-                <div className="w-6 h-3 rounded-[3px] border-[1.5px] border-gray-600 p-[1.5px] flex items-center bg-white">
-                    <div className="h-full w-4/5 bg-emerald-500 rounded-[1px]"></div>
+        // Sideways battery icon. Fill follows the cart's real battery; it turns red at 20% or
+        // less. No percentage is shown. Gray and empty when the cart is not reporting.
+        const LOW_BATTERY_PERCENT = 20;
+        const SidewaysBattery = ({ level }) => {
+            const known = Number.isFinite(level);
+            const low = known && level <= LOW_BATTERY_PERCENT;
+            const fill = known ? Math.max(8, Math.min(100, level)) : 0;
+            const color = !known ? 'bg-gray-300' : low ? 'bg-red-500 animate-pulse' : 'bg-emerald-500';
+            const frame = low ? 'border-red-500' : 'border-gray-600';
+            return (
+                <div className="flex items-center" title={!known ? 'Battery: not reporting' : low ? 'Low battery - please charge the cart' : 'Battery OK'}>
+                    <div className={`w-6 h-3 rounded-[3px] border-[1.5px] ${frame} p-[1.5px] flex items-center bg-white`}>
+                        <div className={`h-full rounded-[1px] ${color}`} style={{ width: `${fill}%` }}></div>
+                    </div>
+                    <div className={`w-[2px] h-1.5 rounded-r-[1px] ml-[1px] ${low ? 'bg-red-500' : 'bg-gray-600'}`}></div>
                 </div>
-                <div className="w-[2px] h-1.5 bg-gray-600 rounded-r-[1px] ml-[1px]"></div>
-            </div>
-        );
+            );
+        };
 
         function App() {
             // --- LIVE FIREBASE DATABASE PRODUCTS ---
@@ -331,6 +340,29 @@
             const [searchResults, setSearchResults] = useState([]);
             const [isKeyboardVisible, setIsKeyboardVisible] = useState(true);
             const [isOnline, setIsOnline] = useState(true);
+            const CART_ID = (new URLSearchParams(window.location.search).get('cart') || 'cart01').replace(/[^A-Za-z0-9_-]/g, '');
+            const [batteryLevel, setBatteryLevel] = useState(null);
+            useEffect(() => {
+                if (!CART_ID) return;
+                // Only battery and lastSeen are readable without signing in (not the whole status).
+                let battery = null;
+                let lastSeen = null;
+                const update = () => {
+                    // Treat the reading as stale when the cart has not reported for 2 minutes.
+                    const fresh = Number.isFinite(lastSeen) && Date.now() - lastSeen < 120000;
+                    setBatteryLevel(fresh && Number.isFinite(battery) ? battery : null);
+                };
+                const batteryRef = db.ref(`carts/${CART_ID}/status/battery`);
+                const seenRef = db.ref(`carts/${CART_ID}/status/lastSeen`);
+                const onBattery = batteryRef.on('value', snap => { battery = snap.val(); update(); }, () => setBatteryLevel(null));
+                const onSeen = seenRef.on('value', snap => { lastSeen = snap.val(); update(); }, () => setBatteryLevel(null));
+                const timer = setInterval(update, 30000);
+                return () => {
+                    batteryRef.off('value', onBattery);
+                    seenRef.off('value', onSeen);
+                    clearInterval(timer);
+                };
+            }, []);
             useEffect(() => {
                 const handleOnline = () => setIsOnline(true);
                 const handleOffline = () => setIsOnline(false);
@@ -359,6 +391,8 @@
             const [popupAlert, setPopupAlert] = useState(null); // null | 'warning70' | 'limit'
             const [alertMessage, setAlertMessage] = useState('');
             const [returnScreen, setReturnScreen] = useState(null);
+            // What the over-budget popup is about: { item, qty (being added), origin: 'item_scanned' | 'cart' }
+            const [limitContext, setLimitContext] = useState(null);
             const [scanOrigin, setScanOrigin] = useState('scanning');
 
             // Quantity Keypad Overlay State
@@ -407,7 +441,17 @@
 
             // --- DERIVED CALCULATIONS ---
             const effectiveBudget = budgetMode === 'single' ? budget : 0;
-            const cartTotal = cart.reduce((sum, item) => sum + (item.price * item.qty), 0);
+            // Money is counted in whole centavos so totals and budget checks are exact
+            // (e.g. 0.10 + 0.20 is exactly 0.30, and a total equal to the budget is allowed).
+            const toCents = (value) => Math.round((Number(value) || 0) * 100);
+            const cartCentsOf = (items) => items.reduce((sum, item) => sum + toCents(item.price) * item.qty, 0);
+            const budgetCents = toCents(effectiveBudget);
+            const hasBudget = budgetMode !== 'none' && budgetCents > 0;
+            const cartTotalCents = cartCentsOf(cart);
+            const cartTotal = cartTotalCents / 100;
+            const BUDGET_WARN_PERCENT = 85;
+            const reachesWarning = (cents) => hasBudget && cents * 100 >= budgetCents * BUDGET_WARN_PERCENT;
+            const overBudget = (cents) => hasBudget && cents > budgetCents;
 
 
             // --- AUTOMATIC BARCODE SCANNER LISTENER ON HOME SCREEN ---
@@ -577,8 +621,8 @@
             };
 
             const getThemeColors = () => {
-                const pct = (budgetMode !== 'none' && effectiveBudget > 0) ? (cartTotal / effectiveBudget) : 0;
-                if (pct >= 0.9) {
+                // Red once the total reaches the budget limit; yellow from 85%.
+                if (hasBudget && cartTotalCents >= budgetCents) {
                     return {
                         bg: 'bg-red-50',
                         primary: 'bg-red-500',
@@ -597,7 +641,7 @@
                         hoverText: 'group-hover:text-red-500'
                     };
                 }
-                if (pct >= 0.7) {
+                if (reachesWarning(cartTotalCents)) {
                     return {
                         bg: 'bg-yellow-50',
                         primary: 'bg-yellow-500',
@@ -634,6 +678,7 @@
                 setScanNotice('');
                 setHasShown70Warning(false);
                 setPopupAlert(null);
+                setLimitContext(null);
                 setAlertMessage('');
                 setReturnScreen(null);
                 setIsQtyPadVisible(false);
@@ -669,50 +714,58 @@
                 }
             };
 
+            // Shown once when the total crosses 85%; it can show again after dropping below 85%.
+            const checkBudgetWarning = (newCents) => {
+                if (!hasBudget) return false;
+                if (!reachesWarning(newCents)) {
+                    setHasShown70Warning(false);
+                    return false;
+                }
+                if (hasShown70Warning) return false;
+                setHasShown70Warning(true);
+                setAlertMessage(`You have reached ${BUDGET_WARN_PERCENT}% of your budget. Spend wisely!`);
+                setPopupAlert('warning70');
+                return true;
+            };
+
+            const blockOverBudget = (item, qty, origin) => {
+                setLimitContext({ item, qty, origin });
+                setPopupAlert('limit');
+            };
+
             const handleAddToCart = () => {
                 if (!scannedItem) return;
-                const newItemTotal = scannedItem.price * itemQty;
-                const newCartTotal = cartTotal + newItemTotal;
+                const newCents = cartTotalCents + toCents(scannedItem.price) * itemQty;
 
-                // Check overall budget limit if active
-                if (budgetMode !== 'none' && effectiveBudget > 0 && newCartTotal > effectiveBudget) {
-                    setPopupAlert('limit');
+                // Over the budget: not added until the shopper chooses what to do.
+                if (overBudget(newCents)) {
+                    blockOverBudget(scannedItem, itemQty, 'item_scanned');
                     return;
                 }
 
                 addToCartState(scannedItem, itemQty);
-
-                // Check 70% overall warning
-                if (budgetMode !== 'none' && effectiveBudget > 0 && newCartTotal >= effectiveBudget * 0.7 && !hasShown70Warning) {
-                    setHasShown70Warning(true);
-                    setAlertMessage('You have reached 70% of your total budget. Spend wisely!');
-                    setPopupAlert('warning70');
-                    setScreen('scanning');
-                    return;
-                }
-
+                checkBudgetWarning(newCents);
                 setScreen('scanning');
             };
 
             const updateCartItemQty = (itemId, delta) => {
+                const target = cart.find(item => item.id === itemId);
+                if (!target) return;
+                if (delta > 0 && overBudget(cartTotalCents + toCents(target.price) * delta)) {
+                    blockOverBudget(target, delta, 'cart');
+                    return;
+                }
                 const updated = cart
                     .map(item => item.id === itemId ? { ...item, qty: item.qty + delta } : item)
                     .filter(item => item.qty > 0);
                 setCart(updated);
-
-                const newTotal = updated.reduce((s, i) => s + (i.price * i.qty), 0);
-                if (budgetMode !== 'none' && effectiveBudget > 0 && newTotal < effectiveBudget * 0.7) {
-                    setHasShown70Warning(false);
-                }
+                checkBudgetWarning(cartCentsOf(updated));
             };
 
             const handleRemoveFromCart = (itemId) => {
                 const newCart = cart.filter(item => item.id !== itemId);
                 setCart(newCart);
-                const newTotal = newCart.reduce((s, i) => s + (i.price * i.qty), 0);
-                if (budgetMode !== 'none' && effectiveBudget > 0 && newTotal < effectiveBudget * 0.7) {
-                    setHasShown70Warning(false);
-                }
+                checkBudgetWarning(cartCentsOf(newCart));
             };
 
             // --- PERSISTENT HEADER (ALL PAGES EXCEPT STARTUP & ENDING) ---
@@ -746,7 +799,7 @@
                                     <span className={`w-1.5 h-1.5 rounded-full ${isOnline ? 'bg-emerald-500 animate-pulse' : 'bg-gray-400'}`}></span>
                                     <span>{isOnline ? 'Online' : 'Offline'}</span>
                                 </button>
-                                <SidewaysBattery />
+                                <SidewaysBattery level={batteryLevel} />
                             </div>
 
                             {hasBudgetDisplay && (
@@ -1603,7 +1656,7 @@
                         </div>
                         <h2 className="text-2xl font-black mb-2 text-gray-800">Budget Alert!</h2>
                         <p className="text-gray-600 text-sm mb-6 leading-relaxed font-medium">
-                            {alertMessage || 'You have reached 70% of your budget. Spend wisely!'}
+                            {alertMessage || 'You have reached 85% of your budget. Spend wisely!'}
                         </p>
                         <button
                             onClick={() => setPopupAlert(null)}
@@ -1615,81 +1668,83 @@
                 </div>
             );
 
-            const renderBudgetAlertPopup = () => (
-                <div className="absolute inset-0 bg-black/60 backdrop-blur-xs z-50 flex items-center justify-center p-5 animate-in fade-in duration-200">
-                    <div className="bg-white p-5 rounded-[2rem] w-full max-w-xs flex flex-col items-center text-center shadow-2xl border-4 border-red-500">
-                        <div className="w-14 h-14 bg-red-100 rounded-2xl flex items-center justify-center mb-3 border border-red-200">
-                            <AlertCircle size={32} className="text-red-500" />
-                        </div>
-                        <h2 className="text-xl font-black mb-1 text-gray-800">Budget Limit Reached!</h2>
-                        <p className="text-gray-500 text-xs mb-4">
-                            Adding this item exceeds your total budget of{' '}
-                            <span className="font-bold text-red-600">
-                                ₱{formatNumberWithCommas(effectiveBudget.toFixed(2))}
-                            </span>
-                        </p>
+            const renderBudgetAlertPopup = () => {
+                const item = limitContext?.item;
+                const qty = limitContext?.qty || 0;
+                const origin = limitContext?.origin || 'item_scanned';
+                const addCents = item ? toCents(item.price) * qty : 0;
+                const closeLimit = () => {
+                    setPopupAlert(null);
+                    setLimitContext(null);
+                };
+                return (
+                    <div className="absolute inset-0 bg-black/60 backdrop-blur-xs z-50 flex items-center justify-center p-5 animate-in fade-in duration-200">
+                        <div className="bg-white p-5 rounded-[2rem] w-full max-w-xs flex flex-col items-center text-center shadow-2xl border-4 border-red-500">
+                            <div className="w-14 h-14 bg-red-100 rounded-2xl flex items-center justify-center mb-3 border border-red-200">
+                                <AlertCircle size={32} className="text-red-500" />
+                            </div>
+                            <h2 className="text-xl font-black mb-1 text-gray-800">Over Budget!</h2>
+                            <p className="text-gray-500 text-xs mb-4">
+                                Adding this would go over your budget of{' '}
+                                <span className="font-bold text-red-600">
+                                    ₱{formatNumberWithCommas(effectiveBudget.toFixed(2))}
+                                </span>
+                                . It was not added.
+                            </p>
 
-                        <div className="bg-red-50 border border-red-100 p-3 rounded-2xl w-full mb-4 text-xs">
-                            <div className="flex justify-between mb-1 text-gray-600">
-                                <span>Current Total:</span>
-                                <span className="font-bold text-gray-800">₱{formatNumberWithCommas(cartTotal.toFixed(2))}</span>
+                            <div className="bg-red-50 border border-red-100 p-3 rounded-2xl w-full mb-4 text-xs">
+                                <div className="flex justify-between mb-1 text-gray-600">
+                                    <span>Current Total:</span>
+                                    <span className="font-bold text-gray-800">₱{formatNumberWithCommas(cartTotal.toFixed(2))}</span>
+                                </div>
+                                <div className="flex justify-between mb-1 text-gray-600">
+                                    <span>To Add ({qty} x):</span>
+                                    <span className="font-bold text-gray-800">₱{formatNumberWithCommas((addCents / 100).toFixed(2))}</span>
+                                </div>
+                                <div className="h-px bg-red-200 my-1.5"></div>
+                                <div className="flex justify-between text-sm font-black text-red-600">
+                                    <span>New Total:</span>
+                                    <span>₱{formatNumberWithCommas(((cartTotalCents + addCents) / 100).toFixed(2))}</span>
+                                </div>
                             </div>
-                            <div className="flex justify-between mb-1 text-gray-600">
-                                <span>Item to Add:</span>
-                                <span className="font-bold text-gray-800">₱{formatNumberWithCommas(((scannedItem?.price || 0) * itemQty).toFixed(2))}</span>
-                            </div>
-                            <div className="h-px bg-red-200 my-1.5"></div>
-                            <div className="flex justify-between text-sm font-black text-red-600">
-                                <span>New Total:</span>
-                                <span>₱{formatNumberWithCommas((cartTotal + ((scannedItem?.price || 0) * itemQty)).toFixed(2))}</span>
-                            </div>
-                        </div>
 
-                        <div className="space-y-2 w-full">
-                            {budgetMode === 'single' && (
+                            <div className="space-y-2 w-full">
+                                {budgetMode === 'single' && (
+                                    <button
+                                        onClick={() => {
+                                            closeLimit();
+                                            setReturnScreen(origin);
+                                            setBudgetInputStr(budget > 0 ? budget.toString() : '');
+                                            setScreen('budget_input');
+                                        }}
+                                        className="w-full py-3 bg-white text-red-600 border border-red-200 rounded-xl font-bold text-xs hover:bg-red-50"
+                                    >
+                                        Edit Budget
+                                    </button>
+                                )}
                                 <button
                                     onClick={() => {
-                                        setPopupAlert(null);
-                                        setReturnScreen('item_scanned');
-                                        setScreen('budget_input');
+                                        closeLimit();
+                                        setScreen('cart');
                                     }}
-                                    className="w-full py-3 bg-white text-red-600 border border-red-200 rounded-xl font-bold text-xs hover:bg-red-50"
+                                    className="w-full py-3 bg-gray-100 text-gray-700 border border-gray-200 rounded-xl font-bold text-xs hover:bg-gray-200"
                                 >
-                                    Edit Budget Amount
+                                    Go to Cart
                                 </button>
-                            )}
-                            <button
-                                onClick={() => {
-                                    setPopupAlert(null);
-                                    setScreen('cart');
-                                }}
-                                className="w-full py-3 bg-gray-100 text-gray-700 border border-gray-200 rounded-xl font-bold text-xs hover:bg-gray-200"
-                            >
-                                Go to Cart to Adjust
-                            </button>
-                            <button
-                                onClick={() => {
-                                    addToCartState(scannedItem, itemQty);
-                                    setPopupAlert(null);
-                                    setScreen('checkout');
-                                }}
-                                className="w-full py-3 bg-red-500 text-white rounded-xl font-bold text-xs shadow-md hover:bg-red-600"
-                            >
-                                Add Anyway & Finish Up
-                            </button>
-                            <button
-                                onClick={() => {
-                                    setPopupAlert(null);
-                                    setScreen(scanOrigin);
-                                }}
-                                className="w-full py-2 text-gray-500 font-bold text-xs hover:bg-gray-50 rounded-xl"
-                            >
-                                Cancel Item
-                            </button>
+                                <button
+                                    onClick={() => {
+                                        closeLimit();
+                                        if (origin === 'item_scanned') setScreen(scanOrigin);
+                                    }}
+                                    className="w-full py-3 bg-red-500 text-white rounded-xl font-bold text-xs shadow-md hover:bg-red-600"
+                                >
+                                    Cancel
+                                </button>
+                            </div>
                         </div>
                     </div>
-                </div>
-            );
+                );
+            };
 
             const renderQtyPadPopup = () => {
                 const numKeys = [
@@ -1705,8 +1760,17 @@
                     } else if (key === 'OK') {
                         const num = Math.max(1, parseInt(qtyInputStr || '1', 10));
                         if (editingCartItemId) {
-                            setCart(prev => prev.map(item => item.id === editingCartItemId ? { ...item, qty: num } : item));
+                            const target = cart.find(item => item.id === editingCartItemId);
+                            const added = target ? num - target.qty : 0;
                             setEditingCartItemId(null);
+                            if (target && added > 0 && overBudget(cartTotalCents + toCents(target.price) * added)) {
+                                setIsQtyPadVisible(false);
+                                blockOverBudget(target, added, 'cart');
+                                return;
+                            }
+                            const updated = cart.map(item => item.id === target?.id ? { ...item, qty: num } : item);
+                            setCart(updated);
+                            checkBudgetWarning(cartCentsOf(updated));
                         } else {
                             setItemQty(num);
                         }

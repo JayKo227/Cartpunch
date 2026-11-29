@@ -61,7 +61,8 @@
           ".write": true,
           ".validate": "newData.hasChildren(['scanner', 'display', 'lastSeen'])",
           "battery": {
-            ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 100"
+            ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 100",
+            ".read": true
           },
           "batteryVoltage": {
             ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 10"
@@ -76,7 +77,8 @@
             ".validate": "newData.val() === 'ok' || newData.val() === 'error'"
           },
           "lastSeen": {
-            ".validate": "newData.isNumber() && newData.val() <= now + 60000"
+            ".validate": "newData.isNumber() && newData.val() <= now + 60000",
+            ".read": true
           },
           "uptimeSec": {
             ".validate": "newData.isNumber() && newData.val() >= 0"
