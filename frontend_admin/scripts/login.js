@@ -145,12 +145,61 @@ document.getElementById('login-form').addEventListener('submit', (e) => {
     auth.signInWithEmailAndPassword(email, password)
         .catch((error) => {
             signInRequested = false;
-            errorDiv.classList.remove('hidden');
-            errorText.textContent = error.message;
+            console.error('Sign-in failed:', error.code, error.message);
+            showFriendlyLoginError(error.code);
             btn.innerHTML = '<span>Sign In</span><i data-lucide="arrow-right" class="w-4 h-4"></i>';
             lucide.createIcons();
         });
 });
+
+// Plain-language sign-in errors instead of "Firebase: Error (auth/...)".
+// While Firebase "email enumeration protection" is on, a wrong password and an
+// unregistered email both come back as auth/invalid-login-credentials, so that case
+// covers both. With the protection off, Firebase reports them separately.
+function showFriendlyLoginError(code) {
+    let message;
+    let suggestSignUp = false;
+    switch (code) {
+        case 'auth/user-not-found':
+            message = 'No account uses this email yet. Please sign up first.';
+            suggestSignUp = true;
+            break;
+        case 'auth/wrong-password':
+            message = 'Incorrect password. Please try again.';
+            break;
+        case 'auth/invalid-login-credentials':
+        case 'auth/invalid-credential':
+            message = 'Incorrect email or password. If you don\'t have an account yet, please sign up first.';
+            suggestSignUp = true;
+            break;
+        case 'auth/invalid-email':
+            message = 'Please enter a valid email address.';
+            break;
+        case 'auth/missing-password':
+            message = 'Please enter your password.';
+            break;
+        case 'auth/user-disabled':
+            message = 'This account has been disabled. Please contact the Main Admin.';
+            break;
+        case 'auth/too-many-requests':
+            message = 'Too many failed attempts. Please wait a few minutes and try again.';
+            break;
+        case 'auth/network-request-failed':
+            message = 'No internet connection. Check your connection and try again.';
+            break;
+        default:
+            message = 'Sign-in failed. Please try again.';
+    }
+    errorText.textContent = message;
+    if (suggestSignUp) {
+        const link = document.createElement('a');
+        link.href = 'Signup.html';
+        link.className = 'underline font-bold ml-1';
+        link.textContent = 'Sign up';
+        errorText.appendChild(link);
+    }
+    errorDiv.classList.remove('hidden');
+}
 
 function togglePassword() {
     const pwdInput = document.getElementById('password');
