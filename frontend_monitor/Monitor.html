@@ -319,33 +319,6 @@
             const [budgetMode, setBudgetMode] = useState('none');
             const [budget, setBudget] = useState(0);
             const [budgetInputStr, setBudgetInputStr] = useState('');
-            const CATEGORIES = [
-                { key: 'snacks', label: 'Snacks', emoji: '🍿', keywords: ['snack', 'chip', 'crisp', 'popcorn', 'pretzel'] },
-                { key: 'biscuits', label: 'Biscuits & Cookies', emoji: '🍪', keywords: ['biscuit', 'cookie', 'crackers', 'wafer'] },
-                { key: 'meat', label: 'Meat & Poultry', emoji: '🥩', keywords: ['meat', 'beef', 'pork', 'chicken', 'longganisa', 'tocino', 'hotdog', 'sausage'] },
-                { key: 'dairy', label: 'Dairy & Eggs', emoji: '🥛', keywords: ['milk', 'cheese', 'butter', 'yogurt', 'egg', 'cream'] },
-                { key: 'beverages', label: 'Beverages', emoji: '🥤', keywords: ['juice', 'water', 'soda', 'drink', 'cola', 'coffee', 'tea', 'energy'] },
-                { key: 'bread', label: 'Bread & Pastry', emoji: '🍞', keywords: ['bread', 'pandesal', 'loaf', 'bun', 'roll', 'cake', 'muffin', 'donut'] },
-                { key: 'noodles', label: 'Noodles & Rice', emoji: '🍜', keywords: ['noodle', 'pasta', 'spaghetti', 'rice', 'miki', 'bihon', 'sotanghon'] },
-                { key: 'canned', label: 'Canned Goods', emoji: '🥫', keywords: ['canned', 'corned', 'spam', 'tuna', 'sardines', 'luncheon'] },
-                { key: 'condiments', label: 'Condiments & Spices', emoji: '🧂', keywords: ['sauce', 'vinegar', 'soy', 'ketchup', 'sugar', 'salt', 'pepper', 'seasoning', 'oil', 'mayonnaise'] },
-                { key: 'personal', label: 'Personal Care', emoji: '🧴', keywords: ['soap', 'shampoo', 'toothpaste', 'lotion', 'deodorant', 'powder', 'cologne', 'tissue'] },
-                { key: 'cleaning', label: 'Cleaning Supplies', emoji: '🧹', keywords: ['detergent', 'bleach', 'fabric', 'softener', 'cleaner', 'dishwash'] },
-                { key: 'others', label: 'Others', emoji: '🛒', keywords: [] }
-            ];
-            const mkDefaultCatBudgets = () => CATEGORIES.reduce((budgets, category) => {
-                budgets[category.key] = '';
-                return budgets;
-            }, {});
-            const [categoryBudgets, setCategoryBudgets] = useState(mkDefaultCatBudgets);
-            const [lastScannedCategory, setLastScannedCategory] = useState(null);
-            const detectCategory = (productName) => {
-                const name = (productName || '').toLowerCase();
-                return CATEGORIES.find(category =>
-                    category.keywords.length > 0 && category.keywords.some(keyword => name.includes(keyword))
-                ) || CATEGORIES.find(category => category.key === 'others');
-            };
-
             // Cart & Scanning State
             const [cart, setCart] = useState([]);
             const [scannedItem, setScannedItem] = useState(null);
@@ -429,17 +402,8 @@
             }, []);
 
             // --- DERIVED CALCULATIONS ---
-            const categoryBudgetTotal = CATEGORIES.reduce(
-                (sum, category) => sum + (parseFloat(categoryBudgets[category.key]) || 0),
-                0
-            );
-            const effectiveBudget = budgetMode === 'single'
-                ? budget
-                : budgetMode === 'category' ? categoryBudgetTotal : 0;
+            const effectiveBudget = budgetMode === 'single' ? budget : 0;
             const cartTotal = cart.reduce((sum, item) => sum + (item.price * item.qty), 0);
-            const getCategorySpent = (categoryKey) => cart
-                .filter(item => detectCategory(item.name).key === categoryKey)
-                .reduce((sum, item) => sum + (item.price * item.qty), 0);
 
 
             // --- AUTOMATIC BARCODE SCANNER LISTENER ON HOME SCREEN ---
@@ -652,8 +616,6 @@
                 setBudgetMode('none');
                 setBudget(0);
                 setBudgetInputStr('');
-                setCategoryBudgets(mkDefaultCatBudgets());
-                setLastScannedCategory(null);
                 setScannedItem(null);
                 setItemQty(1);
                 setManualInputValue('');
@@ -708,7 +670,6 @@
                 }
 
                 addToCartState(scannedItem, itemQty);
-                setLastScannedCategory(detectCategory(scannedItem.name).key);
 
                 // Check 70% overall warning
                 if (budgetMode !== 'none' && effectiveBudget > 0 && newCartTotal >= effectiveBudget * 0.7 && !hasShown70Warning) {
@@ -863,7 +824,7 @@
                     <div className="flex-1 flex flex-col justify-between px-5 py-4 z-10 relative overflow-y-auto">
                         <div className="space-y-2.5">
                             {[
-                                "Choose an overall or category budget, or skip.",
+                                "Set a budget to track your spending, or skip it.",
                                 "Scan items automatically with the barcode scanner or use Manual Search.",
                                 "Adjust item quantities when scanned or inside Your Cart.",
                                 "Review your list in Finish Up and complete checkout."
@@ -905,7 +866,7 @@
                     </div>
                     <h2 className="text-2xl font-bold text-center mb-2 text-gray-800">Set a Budget?</h2>
                     <p className="text-gray-500 text-center mb-7 text-sm max-w-xs">
-                        Track spending with one overall limit or separate category budgets.
+                        Set a spending limit and CartPunch will warn you before you go over it.
                     </p>
 
                     <div className="w-full space-y-3 max-w-sm">
@@ -922,16 +883,6 @@
 
                         <button
                             onClick={() => {
-                                setBudgetMode('category');
-                                setScreen('budget_allocate');
-                            }}
-                            className="w-full py-4 bg-white text-orange-600 border-2 border-orange-200 rounded-2xl font-bold text-base hover:bg-orange-50 active:scale-95 transition-all"
-                        >
-                            Set Category Budgets
-                        </button>
-
-                        <button
-                            onClick={() => {
                                 setBudgetMode('none');
                                 setScreen('scanning');
                             }}
@@ -942,80 +893,6 @@
                     </div>
                 </div>
             );
-
-            const renderBudgetAllocate = () => {
-                const totalAllocated = CATEGORIES.reduce(
-                    (sum, category) => sum + (parseFloat(categoryBudgets[category.key]) || 0),
-                    0
-                );
-
-                return (
-                    <div className="flex flex-col flex-1 min-h-0 bg-[#FFF9F5] overflow-hidden">
-                        <div className="px-6 pt-4 shrink-0">
-                            <button
-                                onClick={() => setScreen(returnScreen || 'budget_prompt')}
-                                className="p-2.5 bg-white rounded-full shadow-sm text-gray-600 border border-orange-50 w-fit"
-                            >
-                                <ArrowLeft size={22} />
-                            </button>
-                        </div>
-                        <div className="px-6 pt-4 pb-3 shrink-0">
-                            <h2 className="text-2xl font-bold mb-1 text-gray-800">Category Budgets</h2>
-                            <p className="text-gray-500 text-sm">Set an optional spending limit for each category.</p>
-                            <div className="mt-3 flex items-center justify-between bg-white border border-orange-200 rounded-2xl px-4 py-3">
-                                <span className="text-xs font-bold text-gray-500 uppercase tracking-wider">Total Budget</span>
-                                <span className="text-xl font-black text-orange-500">
-                                    ₱{formatNumberWithCommas(totalAllocated.toFixed(2))}
-                                </span>
-                            </div>
-                        </div>
-                        <div className="flex-1 overflow-y-auto px-6 pb-3 space-y-2">
-                            {CATEGORIES.map(category => (
-                                <label key={category.key} className="bg-white rounded-2xl border border-orange-100 px-4 py-3 flex items-center space-x-3">
-                                    <span className="text-xl">{category.emoji}</span>
-                                    <span className="flex-1 min-w-0 text-sm font-bold text-gray-700">{category.label}</span>
-                                    <span className="flex items-center bg-orange-50 border border-orange-200 rounded-xl px-2.5 py-2 w-28">
-                                        <span className="text-orange-400 font-bold mr-1 text-sm">₱</span>
-                                        <input
-                                            type="number"
-                                            min="0"
-                                            inputMode="decimal"
-                                            placeholder="0"
-                                            value={categoryBudgets[category.key]}
-                                            onChange={event => setCategoryBudgets(previous => ({
-                                                ...previous,
-                                                [category.key]: event.target.value.replace(/[^0-9.]/g, '')
-                                            }))}
-                                            className="w-full bg-transparent text-right text-sm font-black text-gray-800 outline-none placeholder-gray-300"
-                                        />
-                                    </span>
-                                </label>
-                            ))}
-                        </div>
-                        <div className="px-6 pb-5 pt-3 shrink-0 bg-[#FFF9F5] border-t border-orange-100">
-                            <button
-                                onClick={() => {
-                                    if (totalAllocated <= 0) return;
-                                    setBudget(totalAllocated);
-                                    setBudgetMode('category');
-                                    setLastScannedCategory(null);
-                                    setHasShown70Warning(false);
-                                    setScreen(returnScreen || 'scanning');
-                                    setReturnScreen(null);
-                                }}
-                                disabled={totalAllocated <= 0}
-                                className={`w-full py-4 rounded-2xl font-bold text-lg transition-all ${
-                                    totalAllocated > 0
-                                        ? 'bg-orange-500 text-white shadow-lg shadow-orange-200 hover:bg-orange-600'
-                                        : 'bg-gray-200 text-gray-400 cursor-not-allowed'
-                                }`}
-                            >
-                                Confirm Category Budgets
-                            </button>
-                        </div>
-                    </div>
-                );
-            };
 
             // =========================================================================
             // SCREEN 4: ONE-TIME MAX BUDGET INPUT
@@ -1465,39 +1342,6 @@
                     </div>
 
                     <div className="flex-1 overflow-y-auto px-5 py-2 space-y-2.5">
-                        {budgetMode === 'category' && (
-                            <div className="bg-white rounded-2xl border border-orange-100 p-3 space-y-2">
-                                <div className="flex items-center justify-between">
-                                    <p className="text-[10px] font-bold text-gray-500 uppercase tracking-wider">Category Spending</p>
-                                    {lastScannedCategory && (
-                                        <span className="text-[10px] font-bold text-orange-600">
-                                            Last: {CATEGORIES.find(category => category.key === lastScannedCategory).label}
-                                        </span>
-                                    )}
-                                </div>
-                                {CATEGORIES.filter(category => (parseFloat(categoryBudgets[category.key]) || 0) > 0).map(category => {
-                                    const allocated = parseFloat(categoryBudgets[category.key]) || 0;
-                                    const spent = getCategorySpent(category.key);
-                                    const progress = Math.min(spent / allocated, 1);
-                                    return (
-                                        <div key={category.key}>
-                                            <div className="flex justify-between text-xs mb-1">
-                                                <span className="font-semibold text-gray-700">{category.emoji} {category.label}</span>
-                                                <span className={`font-bold ${spent > allocated ? 'text-red-600' : 'text-orange-600'}`}>
-                                                    ₱{formatNumberWithCommas(spent.toFixed(2))} / ₱{formatNumberWithCommas(allocated.toFixed(2))}
-                                                </span>
-                                            </div>
-                                            <div className="h-1.5 bg-orange-100 rounded-full overflow-hidden">
-                                                <div
-                                                    className={`h-full rounded-full ${spent > allocated ? 'bg-red-500' : 'bg-orange-400'}`}
-                                                    style={{ width: `${progress * 100}%` }}
-                                                />
-                                            </div>
-                                        </div>
-                                    );
-                                })}
-                            </div>
-                        )}
                         {cart.length === 0 ? (
                             <div className={`h-full flex flex-col items-center justify-center ${theme.textValue} opacity-60`}>
                                 <ShoppingCart size={54} className="mb-4" />
@@ -1807,18 +1651,6 @@
                                     Edit Budget Amount
                                 </button>
                             )}
-                            {budgetMode === 'category' && (
-                                <button
-                                    onClick={() => {
-                                        setPopupAlert(null);
-                                        setReturnScreen('item_scanned');
-                                        setScreen('budget_allocate');
-                                    }}
-                                    className="w-full py-3 bg-white text-red-600 border border-red-200 rounded-xl font-bold text-xs hover:bg-red-50"
-                                >
-                                    Edit Category Budgets
-                                </button>
-                            )}
                             <button
                                 onClick={() => {
                                     setPopupAlert(null);
@@ -1949,7 +1781,6 @@
                         {screen === 'privacy_consent' && renderPrivacyConsent()}
                         {screen === 'tutorial' && renderTutorial()}
                         {screen === 'budget_prompt' && renderBudgetPrompt()}
-                        {screen === 'budget_allocate' && renderBudgetAllocate()}
                         {screen === 'budget_input' && renderBudgetInput()}
                         {screen === 'scanning' && renderScanning()}
                         {screen === 'manual_input' && renderManualInput()}
