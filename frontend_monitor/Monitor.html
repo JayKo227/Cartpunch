@@ -511,18 +511,36 @@
 
                 container.innerHTML = '';
                 try {
+                    // Phone scanner apps show this text in a proportional font, so columns and tabs
+                    // never line up. Each item gets its own short block instead.
+                    const peso = (value) => `₱${value.toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+                    const plural = (count, word) => `${count} ${word}${count === 1 ? '' : 's'}`;
                     const totalUnits = cart.reduce((total, item) => total + item.qty, 0);
-                    const itemLines = cart.map(item =>
-                        `${item.name.replace(/\s+/g, ' ').trim()}\t₱${item.price.toFixed(2)}\t${item.qty}\t₱${(item.price * item.qty).toFixed(2)}`
-                    ).join('\n\n');
+                    const divider = '------------------------------';
+                    const issuedAt = new Date().toLocaleString('en-PH', {
+                        month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit'
+                    });
+                    const itemBlocks = cart.map((item, index) =>
+                        `${index + 1}. ${item.name.replace(/\s+/g, ' ').trim()}\n` +
+                        `   ${item.qty} x ${peso(item.price)} = ${peso(item.price * item.qty)}`
+                    );
                     const receiptLines = [
-                        `totaling ₱${cartTotal.toFixed(2)} across ${totalUnits} total units:`,
-                        '',
-                        'Item Description\tUnit Price\tQty\tSubtotal',
-                        itemLines,
-                        '',
-                        `Total\t\t${totalUnits}\t₱${cartTotal.toFixed(2)}`
+                        'CARTPUNCH RECEIPT',
+                        issuedAt,
+                        divider,
+                        itemBlocks.join('\n\n'),
+                        divider,
+                        `Items: ${plural(cart.length, 'product')}, ${plural(totalUnits, 'piece')}`,
+                        `TOTAL: ${peso(cartTotal)}`
                     ];
+                    if (effectiveBudget > 0) {
+                        const remaining = effectiveBudget - cartTotal;
+                        receiptLines.push(`Budget: ${peso(effectiveBudget)}`);
+                        receiptLines.push(remaining >= 0
+                            ? `Remaining: ${peso(remaining)}`
+                            : `Over budget by: ${peso(-remaining)}`);
+                    }
+                    receiptLines.push(divider, 'Thank you for shopping with CartPunch!');
 
                     qrLibrary.stringToBytes = qrLibrary.stringToBytesFuncs['UTF-8'];
                     const qrCode = qrLibrary(0, 'L');
@@ -544,7 +562,7 @@
                 return () => {
                     container.innerHTML = '';
                 };
-            }, [checkoutAction, cart, cartTotal]);
+            }, [checkoutAction, cart, cartTotal, effectiveBudget]);
 
             // --- MANUAL SEARCH FILTER ---
             useEffect(() => {
