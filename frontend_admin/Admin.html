@@ -1,9 +1,11 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" class="auth-pending">
 
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <!-- Nothing of the admin page is shown until the sign-in and admin checks pass. -->
+    <style>html.auth-pending body { visibility: hidden; }</style>
     <title>CartPunch System Dashboard</title>
     <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
     <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
@@ -664,6 +666,7 @@
                     }
                 }
                 currentAdminProfile = profile;
+                document.documentElement.classList.remove('auth-pending');
                 showCurrentUser(user);
                 subscribeToMonitoring();
                 subscribeToCarts();
